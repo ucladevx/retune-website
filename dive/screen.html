@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krillion Live — Projector</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/krill.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./organizer.css">
+</head>
+<body>
+  <canvas id="ocean-canvas"></canvas>
+
+  <div class="org-shell">
+    <header class="org-topbar">
+      <h1 class="org-brand">KRILLION LIVE</h1>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span class="pill" id="screen-phase">LOBBY</span>
+        <span class="pill" id="screen-players">0 divers</span>
+      </div>
+    </header>
+
+    <!-- LOBBY -->
+    <section class="card" id="view-lobby">
+      <div class="join-url-box">
+        <p class="join-url-label">JOIN ON YOUR PHONE</p>
+        <p class="join-url-value" id="join-url">...</p>
+      </div>
+      <div class="chip-grid" id="lobby-players"></div>
+    </section>
+
+    <!-- COUNTDOWN / QUESTION -->
+    <section class="card hidden" id="view-question">
+      <div style="text-align:center;margin-bottom:8px">
+        <span class="pill" id="q-round-pill">ROUND 1</span>
+      </div>
+      <div class="timer-big" id="q-timer">--</div>
+      <h2 class="big-prompt" id="q-prompt">...</h2>
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="q-progress-fill"></div></div>
+        <div class="progress-caption" id="q-progress-text">0 / 0 answered</div>
+      </div>
+    </section>
+
+    <!-- REVEAL -->
+    <section class="card hidden" id="view-reveal">
+      <h2 style="margin:0 0 14px;font-size:38px;color:var(--gold);text-align:center" id="reveal-heading">ROUND RESULTS</h2>
+      <div class="highlights-grid" id="reveal-highlights"></div>
+      <div class="board-list" id="reveal-leaderboard"></div>
+    </section>
+
+    <!-- SUMMARY -->
+    <section class="card hidden" id="view-summary">
+      <h2 style="margin:0 0 10px;font-size:46px;color:var(--gold);text-align:center">FINAL PODIUM</h2>
+      <div class="podium" id="summary-podium"></div>
+      <div class="board-list" id="summary-leaderboard"></div>
+    </section>
+  </div>
+
+  <script type="module" src="./screen.mjs"></script>
+</body>
+</html>
