@@ -44,20 +44,33 @@ async function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function requestJson(method, path, { query, body, retry429 = false } = {}) {
+async function requestJson(method, path, { query, body, retry429 = false, timeoutMs = 4000 } = {}) {
   if (isMockMode()) {
     return mockRequest(method, path, { query, body });
   }
 
   let attempt = 0;
   while (true) {
-    const res = await fetch(buildUrl(path, query), {
-      method,
-      mode: 'cors',
-      cache: 'no-store',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    let res;
+    try {
+      res = await fetch(buildUrl(path, query), {
+        method,
+        mode: 'cors',
+        cache: 'no-store',
+        signal: controller?.signal,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new ApiError(408, 'Request timed out — try again.');
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
 
     let data = null;
     try {
