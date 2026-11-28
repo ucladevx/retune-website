@@ -323,9 +323,9 @@ async function submitAnswer({ answer, confirm = false, final = false }) {
   }
 }
 
-els.answerForm.addEventListener('submit', async e => {
+els.answerForm.addEventListener('submit', e => {
   e.preventDefault();
-  await sound.init();
+  sound.init().catch(() => {});
   const val = els.answerInput.value.trim();
   if (!val) return;
   submitAnswer({ answer: val });
