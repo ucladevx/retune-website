@@ -144,10 +144,16 @@ export const api = {
 export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVAL_MS) {
   let stopped = false;
   let timer = null;
+  let inFlight = false;
   let lastSig = null;
 
   async function tick() {
-    if (stopped) return;
+    if (stopped || inFlight) return;
+    inFlight = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     try {
       const data = await fetcher();
       if (stopped) return;
@@ -162,10 +168,30 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
     } catch (err) {
       if (!stopped && onError) onError(err);
     } finally {
+      inFlight = false;
       if (!stopped) {
         timer = setTimeout(tick, intervalMs);
       }
     }
+  }
+
+  function wake() {
+    if (stopped || document.hidden) return;
+    if (!inFlight) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      tick();
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', wake);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', wake);
+    window.addEventListener('pageshow', wake);
   }
 
   tick();
@@ -174,6 +200,13 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
     stop() {
       stopped = true;
       if (timer) clearTimeout(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', wake);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', wake);
+        window.removeEventListener('pageshow', wake);
+      }
     },
     resetVersion() {
       lastSig = null;
