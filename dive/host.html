@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krillion Live — Host Remote</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/krill-gold.svg">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./organizer.css">
+</head>
+<body>
+  <canvas id="ocean-canvas"></canvas>
+
+  <div class="org-shell">
+    <header class="org-topbar">
+      <h1 class="org-brand">HOST REMOTE</h1>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span class="pill" id="host-phase">LOBBY</span>
+        <span class="pill" id="host-round">Round 0 / 0</span>
+        <span class="pill" id="host-answered">0 / 0 answered</span>
+      </div>
+    </header>
+
+    <!-- GAME CONTROLS -->
+    <section class="card">
+      <h2 style="margin:0 0 12px;font-size:30px;color:var(--accent)">ROUND CONTROLS</h2>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-start" type="button">START GAME</button>
+        <button class="btn gold" id="btn-end-round" type="button">END ROUND EARLY</button>
+        <button class="btn primary" id="btn-next" type="button">NEXT QUESTION</button>
+        <button class="btn" id="btn-end-game" type="button">END GAME</button>
+        <button class="btn danger" id="btn-reset" type="button">RESET ROOM</button>
+      </div>
+      <div class="status-msg" id="host-status"></div>
+    </section>
+
+    <div class="host-grid">
+      <!-- MISSED GROUPS OVERRIDE -->
+      <section class="card">
+        <h2 style="margin:0 0 10px;font-size:28px;color:var(--gold)">MISSED ANSWERS (OVERRIDE)</h2>
+        <div id="missed-groups-list"></div>
+      </section>
+
+      <!-- PLAYERS & SUBMISSIONS -->
+      <section class="card">
+        <h2 style="margin:0 0 10px;font-size:28px;color:var(--accent)">PLAYERS &amp; SUBMISSIONS</h2>
+        <div id="players-list"></div>
+      </section>
+    </div>
+
+    <!-- CUSTOM PROMPT CONFIG -->
+    <section class="card">
+      <h2 style="margin:0 0 8px;font-size:28px;color:var(--accent)">CUSTOM PROMPTS JSON (LOBBY / SUMMARY ONLY)</h2>
+      <p style="margin:0 0 10px;font-size:20px;color:#9fd7ea">
+        Valid tiers: <code>plankton</code>, <code>tooclever</code>, <code>schooler</code>, <code>rare</code>, <code>deepcut</code>, <code>krillion</code>.
+      </p>
+      <textarea id="config-json" class="config-textarea" spellcheck="false"></textarea>
+      <div class="btn-row">
+        <button class="btn primary" id="btn-upload-config" type="button">UPLOAD CONFIG</button>
+        <button class="btn gold" id="btn-load-default" type="button">LOAD DEFAULT WRAPPED QUESTIONS</button>
+        <button class="btn" id="btn-load-sample" type="button">PREVIEW DEFAULT IN EDITOR</button>
+      </div>
+      <div class="status-msg" id="config-status"></div>
+    </section>
+  </div>
+
+  <script type="module" src="./host.mjs"></script>
+</body>
+</html>
