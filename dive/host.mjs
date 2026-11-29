@@ -1,4 +1,4 @@
-import { api, ApiError, startPolling } from './api.mjs';
+import { api, ApiError, startPolling } from './api.mjs?v=2';
 import { VALID_TIERS } from './config.mjs';
 import { Ocean } from './ocean.mjs';
 import { TIERS } from './rules.mjs';
@@ -324,7 +324,7 @@ function render(state) {
 
 loadDefaultIntoEditor(true);
 startPolling(
-  () => api.getHostState(),
+  signal => api.getHostState(signal),
   render,
   err => setStatus(els.hostStatus, err instanceof ApiError ? err.message : 'Polling error', true)
 );
