@@ -1,4 +1,4 @@
-import { api, getServerNow, startPolling } from './api.mjs';
+import { api, getServerNow, startPolling } from './api.mjs?v=2';
 import { Ocean } from './ocean.mjs';
 import { tierImage } from './presentation.mjs';
 import { TIERS } from './rules.mjs';
@@ -166,4 +166,4 @@ function timerLoop() {
 
 els.joinUrl.textContent = buildJoinUrl();
 requestAnimationFrame(timerLoop);
-startPolling(() => api.getScreenState(), render);
+startPolling(signal => api.getScreenState(signal), render);

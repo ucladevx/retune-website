@@ -44,7 +44,7 @@ async function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function requestJson(method, path, { query, body, retry429 = false, timeoutMs = 4000 } = {}) {
+async function requestJson(method, path, { query, body, retry429 = false, timeoutMs = 4000, signal } = {}) {
   if (isMockMode()) {
     return mockRequest(method, path, { query, body });
   }
@@ -52,8 +52,14 @@ async function requestJson(method, path, { query, body, retry429 = false, timeou
   let attempt = 0;
   while (true) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const onExternalAbort = () => controller?.abort();
+    if (signal && controller) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     let res;
+    let data = null;
     try {
       res = await fetch(buildUrl(path, query), {
         method,
@@ -63,6 +69,12 @@ async function requestJson(method, path, { query, body, retry429 = false, timeou
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
         body: body ? JSON.stringify(body) : undefined,
       });
+      try {
+        data = await res.json();
+      } catch (parseErr) {
+        if (controller?.signal?.aborted || parseErr?.name === 'AbortError') throw parseErr;
+        data = null;
+      }
     } catch (err) {
       if (err?.name === 'AbortError') {
         throw new ApiError(408, 'Request timed out — try again.');
@@ -70,13 +82,7 @@ async function requestJson(method, path, { query, body, retry429 = false, timeou
       throw err;
     } finally {
       if (timer) clearTimeout(timer);
-    }
-
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
+      if (signal) signal.removeEventListener('abort', onExternalAbort);
     }
 
     if (res.status === 429) {
@@ -105,25 +111,28 @@ async function requestJson(method, path, { query, body, retry429 = false, timeou
 
 export const api = {
   join({ name, buddy, playerId }) {
+    // Joins usually follow a cold connection (page load or reconnect), so allow more time.
     return requestJson('POST', '/join', {
       body: { name, buddy, ...(playerId ? { playerId } : {}) },
       retry429: true,
+      timeoutMs: 6000,
     });
   },
-  getPlayerState(playerId) {
-    return requestJson('GET', '/state', { query: { playerId } });
+  getPlayerState(playerId, signal, timeoutMs = 2500) {
+    return requestJson('GET', '/state', { query: { playerId, _t: Date.now() }, timeoutMs, signal });
   },
   submit({ playerId, roundIndex, answer, confirm, final }) {
     const body = { playerId, roundIndex, answer };
     if (confirm) body.confirm = true;
     if (final) body.final = true;
-    return requestJson('POST', '/submit', { body, retry429: true });
+    // Submits can be the first request on a slow cellular connection, so allow more time.
+    return requestJson('POST', '/submit', { body, retry429: true, timeoutMs: 6000 });
   },
-  getScreenState() {
-    return requestJson('GET', '/screen/state');
+  getScreenState(signal) {
+    return requestJson('GET', '/screen/state', { query: { _t: Date.now() }, timeoutMs: 2500, signal });
   },
-  getHostState() {
-    return requestJson('GET', '/host/state');
+  getHostState(signal) {
+    return requestJson('GET', '/host/state', { query: { _t: Date.now() }, timeoutMs: 2500, signal });
   },
   hostAction(action, payload) {
     return requestJson('POST', '/host/action', {
@@ -145,18 +154,25 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
   let stopped = false;
   let timer = null;
   let inFlight = false;
+  let inFlightSince = 0;
+  let activeController = null;
+  let consecutiveErrors = 0;
   let lastSig = null;
 
   async function tick() {
     if (stopped || inFlight) return;
     inFlight = true;
+    inFlightSince = Date.now();
+    activeController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    let hadError = false;
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
     try {
-      const data = await fetcher();
+      const data = await fetcher(activeController?.signal, { consecutiveErrors });
       if (stopped) return;
+      consecutiveErrors = 0;
       if (data && typeof data.serverNow === 'number') {
         updateClockOffset(data.serverNow);
       }
@@ -166,24 +182,31 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
         onData(data);
       }
     } catch (err) {
-      if (!stopped && onError) onError(err);
+      hadError = true;
+      consecutiveErrors += 1;
+      if (!stopped && onError) onError(err, consecutiveErrors);
     } finally {
       inFlight = false;
+      activeController = null;
       if (!stopped) {
-        timer = setTimeout(tick, intervalMs);
+        timer = setTimeout(tick, hadError ? 150 : intervalMs);
       }
     }
   }
 
   function wake() {
     if (stopped || document.hidden) return;
-    if (!inFlight) {
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
+    if (inFlight) {
+      if (activeController && Date.now() - inFlightSince > 500) {
+        activeController.abort();
       }
-      tick();
+      return;
     }
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    tick();
   }
 
   if (typeof document !== 'undefined') {
@@ -192,6 +215,7 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', wake);
     window.addEventListener('pageshow', wake);
+    window.addEventListener('online', wake);
   }
 
   tick();
@@ -200,12 +224,14 @@ export function startPolling(fetcher, onData, onError, intervalMs = POLL_INTERVA
     stop() {
       stopped = true;
       if (timer) clearTimeout(timer);
+      if (activeController) activeController.abort();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', wake);
       }
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', wake);
         window.removeEventListener('pageshow', wake);
+        window.removeEventListener('online', wake);
       }
     },
     resetVersion() {

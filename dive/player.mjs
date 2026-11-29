@@ -1,4 +1,5 @@
-import { api, ApiError, getServerNow, onRateLimit, startPolling } from './api.mjs';
+import { api, ApiError, getServerNow, onRateLimit, startPolling } from './api.mjs?v=2';
+import { GRACE_MS } from './config.mjs';
 import { Ocean } from './ocean.mjs';
 import { diveChart, DROP_MS, easeInOut, easeOut, tierImage } from './presentation.mjs';
 import { TIERS } from './rules.mjs';
@@ -252,7 +253,28 @@ els.joinForm.addEventListener('submit', async e => {
   }
 });
 
-async function submitAnswer({ answer, confirm = false, final = false }) {
+const FINAL_RETRY_MAX = 8;
+
+function isRetryableSubmitError(err) {
+  // Network failures (no ApiError) and timeouts/server errors are worth retrying.
+  if (!(err instanceof ApiError)) return true;
+  return err.status === 408 || err.status === 429 || err.status >= 500;
+}
+
+// The auto-submit at t = 0 is one-shot from the timer loop, so a dropped request
+// would otherwise lose the player's answer. Retry it until the grace window closes.
+function scheduleFinalRetry({ answer, roundIndex, attempt, err }) {
+  if (!isRetryableSubmitError(err) || attempt >= FINAL_RETRY_MAX) return;
+  const delay = Math.min(1500, 400 * (attempt + 1));
+  setTimeout(() => {
+    if (!latestState || latestState.roundIndex !== roundIndex) return;
+    if (latestState.phase === 'REVEAL' || lockedRoundIndex === roundIndex) return;
+    if (getServerNow() > (latestState.questionEndsAt ?? 0) + GRACE_MS) return;
+    submitAnswer({ answer, final: true, attempt: attempt + 1 });
+  }, delay);
+}
+
+async function submitAnswer({ answer, confirm = false, final = false, attempt = 0 }) {
   if (!playerSession || !latestState) return;
   const roundIndex = latestState.roundIndex;
   if (lockedRoundIndex === roundIndex && !final) return;
@@ -309,9 +331,11 @@ async function submitAnswer({ answer, confirm = false, final = false }) {
     }
   } catch (err) {
     if (latestState && latestState.phase === 'REVEAL') return;
-    if (!final) {
-      els.feedbackMsg.textContent = err instanceof ApiError ? err.message : 'Submit failed — try again';
+    if (final) {
+      scheduleFinalRetry({ answer, roundIndex, attempt, err });
+      return;
     }
+    els.feedbackMsg.textContent = err instanceof ApiError ? err.message : 'Submit failed — try again';
   } finally {
     if (!final) {
       submitInFlight = false;
@@ -741,15 +765,18 @@ function updateTimerLoop() {
 function startPlayerPolling() {
   if (poller) poller.stop();
   poller = startPolling(
-    () => api.getPlayerState(playerSession.playerId),
+    // First poll after a failure gets a longer timeout: the connection may need to be re-established.
+    (signal, ctx) => api.getPlayerState(playerSession.playerId, signal, ctx.consecutiveErrors > 0 ? 6000 : 2500),
     state => applyState(state),
-    err => {
+    (err, consecutiveErrors) => {
       if (err instanceof ApiError && err.status === 404) {
         localStorage.removeItem(STORAGE_KEY);
         playerSession = null;
         poller.stop();
         hideAllPanels();
         els.joinPanel.classList.remove('hidden');
+      } else if (consecutiveErrors >= 2) {
+        showToast('Reconnecting...', 2000);
       }
     }
   );
@@ -774,9 +801,14 @@ async function boot() {
       startPlayerPolling();
       if (res.state) applyState(res.state);
       return;
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-      playerSession = null;
+    } catch (err) {
+      if (err instanceof ApiError && [400, 404, 409].includes(err.status)) {
+        localStorage.removeItem(STORAGE_KEY);
+        playerSession = null;
+      } else {
+        startPlayerPolling();
+        showToast('Reconnecting...', 2500);
+      }
     }
   }
 }
