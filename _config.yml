@@ -1,3 +1,9 @@
 include:
   - .well-known
 
+# Krillion disable switch: while "dive" is listed here, GitHub Pages leaves the
+# folder out of the site, so every /dive/ URL returns the 404 page.
+# To turn Krillion back on, comment out the two lines below and deploy.
+exclude:
+  - dive
+
